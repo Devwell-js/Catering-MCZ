@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createClient } from '@libsql/client';
@@ -8,12 +9,15 @@ const __dirname = path.dirname(__filename);
 const dataDir = path.resolve(__dirname, '..', 'data');
 
 export const isRemoteDb = Boolean(process.env.TURSO_DATABASE_URL);
+const isVercel = process.env.VERCEL === '1';
 
 export const dbPath = isRemoteDb
   ? process.env.TURSO_DATABASE_URL
   : process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
-    : path.join(dataDir, 'mcz-rh.db');
+    : isVercel
+      ? path.join(os.tmpdir(), 'mcz-rh.db')
+      : path.join(dataDir, 'mcz-rh.db');
 
 if (!isRemoteDb) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
