@@ -159,6 +159,10 @@
   display: none;
 }
 
+.print-only-signatures {
+  display: none;
+}
+
 @media print {
   @page {
     size: A4 landscape;
@@ -171,7 +175,7 @@
 
   @page employee-record-page {
     size: A4 portrait;
-    margin: 8mm;
+    margin: 6mm;
   }
 
   html,
@@ -182,6 +186,8 @@
     height: auto;
     margin: 0;
     padding: 0;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   .no-print {
@@ -194,9 +200,12 @@
 
   body.employee-record-mode .employee-record-modal-backdrop {
     position: static !important;
-    background: none !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
     padding: 0 !important;
     display: block !important;
+    overflow: visible !important;
   }
 
   body.employee-record-mode .employee-record-modal-card {
@@ -205,6 +214,8 @@
     max-width: 100% !important;
     max-height: none !important;
     width: 100% !important;
+    background: #ffffff !important;
+    overflow: visible !important;
   }
 
   body.employee-record-mode .employee-record-modal-chrome {
@@ -215,6 +226,59 @@
     max-height: none !important;
     overflow: visible !important;
     padding: 0 !important;
+  }
+
+  body.employee-record-mode .employee-record-print-sheet {
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 8.5pt !important;
+    line-height: 1.2 !important;
+  }
+
+  body.employee-record-mode .employee-record-print-sheet > * + * {
+    margin-top: 2.2mm !important;
+  }
+
+  body.employee-record-mode .employee-record-print-sheet h3 {
+    font-size: 13pt !important;
+    color: #071b36 !important;
+  }
+
+  body.employee-record-mode .employee-record-print-sheet h4 {
+    font-size: 8pt !important;
+    margin-bottom: 1mm !important;
+    padding-bottom: 0.5mm !important;
+    color: #0b3b6e !important;
+  }
+
+  body.employee-record-mode .employee-record-print-sheet .grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    column-gap: 4mm !important;
+  }
+
+  body.employee-record-mode .employee-record-item {
+    padding-top: 0.8mm !important;
+    padding-bottom: 0.8mm !important;
+    font-size: 8pt !important;
+    line-height: 1.15 !important;
+  }
+
+  body.employee-record-mode .employee-record-item-full {
+    grid-column: 1 / -1 !important;
+  }
+
+  body.employee-record-mode .employee-record-label {
+    font-size: 6.5pt !important;
+    color: #475569 !important;
+  }
+
+  body.employee-record-mode .employee-record-value {
+    font-size: 8.2pt !important;
+    color: #0f172a !important;
   }
 
   .print-only-scale {
@@ -250,6 +314,8 @@
     min-width: 0 !important;
     table-layout: fixed !important;
     border-collapse: collapse !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   .scale-print-table th,
@@ -263,15 +329,42 @@
     background: #ffffff !important;
     color: #0f172a !important;
     border: 1px solid #cbd5e1 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
-  .scale-print-table td.cell-folga { background-color: #e2e8f0 !important; }
-  .scale-print-table td.cell-compensacao { background-color: #dbeafe !important; }
-  .scale-print-table td.cell-ferias { background-color: #fef3c7 !important; }
-  .scale-print-table td.cell-atestado { background-color: #fee2e2 !important; }
-  .scale-print-table td.cell-dispensa { background-color: #f3e8ff !important; }
-  .scale-print-table td.cell-feriado { background-color: #fef9c3 !important; }
-  .scale-print-table td.cell-falta { background-color: #fecaca !important; }
+  .scale-print-table td.cell-folga {
+    background-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+  .scale-print-table td.cell-compensacao {
+    background-color: #93c5fd !important;
+    color: #1e3a8a !important;
+  }
+  .scale-print-table td.cell-ferias {
+    background-color: #fde047 !important;
+    color: #713f12 !important;
+  }
+  .scale-print-table td.cell-atestado {
+    background-color: #fca5a5 !important;
+    color: #7f1d1d !important;
+  }
+  .scale-print-table td.cell-dispensa {
+    background-color: #d8b4fe !important;
+    color: #581c87 !important;
+  }
+  .scale-print-table td.cell-feriado {
+    background-color: #fef08a !important;
+    color: #713f12 !important;
+  }
+  .scale-print-table td.cell-falta {
+    background-color: #f87171 !important;
+    color: #450a0a !important;
+  }
+
+  .scale-print-table td:not(.cell-normal) input {
+    font-weight: 700 !important;
+  }
 
   .scale-print-table input {
     border: 0 !important;
@@ -279,7 +372,7 @@
     padding: 0 !important;
     font-size: 8pt !important;
     height: 4.2mm !important;
-    color: #0f172a !important;
+    color: inherit !important;
   }
 
   .scale-print-table .fill-handle {
@@ -293,5 +386,39 @@
   .scale-print-table tr {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .print-only-signatures {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10mm;
+    margin-top: 8mm;
+    padding-top: 2mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-signature-box {
+    text-align: center;
+    padding-top: 8mm;
+  }
+
+  .print-signature-line {
+    border-top: 1px solid #0f172a;
+    padding-top: 1.5mm;
+    font-size: 8.5pt;
+    color: #0f172a;
+  }
+
+  .print-signature-name {
+    display: block;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .print-signature-role {
+    display: block;
+    font-size: 7.5pt;
+    color: #475569;
   }
 }

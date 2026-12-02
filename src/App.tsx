@@ -36,6 +36,12 @@ const CompensationsPage = lazy(() =>
 const OvertimePage = lazy(() =>
   import('./features/overtime/OvertimePage').then((m) => ({ default: m.OvertimePage }))
 );
+const NightShiftPage = lazy(() =>
+  import('./features/night-shift/NightShiftPage').then((m) => ({ default: m.NightShiftPage }))
+);
+const SosPage = lazy(() =>
+  import('./features/sos/SosPage').then((m) => ({ default: m.SosPage }))
+);
 const RemindersPage = lazy(() =>
   import('./features/reminders/RemindersPage').then((m) => ({ default: m.RemindersPage }))
 );
@@ -102,6 +108,8 @@ function MainRouter() {
           {activeView === 'leave' && <LeavePage />}
           {activeView === 'compensations' && <CompensationsPage />}
           {activeView === 'overtime' && <OvertimePage />}
+          {activeView === 'night-shift' && <NightShiftPage />}
+          {activeView === 'sos' && <SosPage />}
           {activeView === 'reminders' && <RemindersPage />}
           {activeView === 'settings' && <SettingsPage />}
         </Suspense>

@@ -24,6 +24,7 @@ export function CoursesPage() {
   const toast = useToast();
 
   const [search, setSearch] = useState('');
+  const [employeeFilter, setEmployeeFilter] = useState('');
   const [validityFilter, setValidityFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
@@ -49,9 +50,18 @@ export function CoursesPage() {
     );
   }, [state.courses, state.employees, isOperational, motoristasSector]);
 
+  const courseCountByEmployee = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of baseCourses) {
+      counts.set(c.employeeId, (counts.get(c.employeeId) || 0) + 1);
+    }
+    return counts;
+  }, [baseCourses]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return baseCourses.filter((c) => {
+      if (employeeFilter && c.employeeId !== employeeFilter) return false;
       const validity = getValidityStatus(c.expiry);
       if (validityFilter && validity !== validityFilter) return false;
       if (
@@ -63,19 +73,18 @@ export function CoursesPage() {
       }
       return true;
     });
-  }, [baseCourses, search, validityFilter, state]);
+  }, [baseCourses, employeeFilter, search, validityFilter, state]);
 
-  const openModal = (course: Course | null) => {
+  const openModal = (course: Course | null, preselectedEmployeeId?: string) => {
     setEditing(course);
     setName(course?.name || '');
-    setEmployeeId(course?.employeeId || availableEmployees[0]?.id || '');
+    setEmployeeId(course?.employeeId || preselectedEmployeeId || employeeFilter || availableEmployees[0]?.id || '');
     setStart(course?.start || todayISO());
     setExpiry(course?.expiry || '');
     setModalOpen(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCourse = async (keepOpenForAnother: boolean) => {
     if (!name.trim() || !employeeId || !start || !expiry) {
       toast.error('Preencha o curso, colaborador, início e validade.');
       return;
@@ -93,13 +102,24 @@ export function CoursesPage() {
       }
       await refreshState();
       setSaveStatus('saved');
-      setModalOpen(false);
+      if (keepOpenForAnother && !editing) {
+        setName('');
+        setStart(todayISO());
+        setExpiry('');
+      } else {
+        setModalOpen(false);
+      }
     } catch (err) {
       setSaveStatus('error');
       toast.error(err instanceof ApiError ? err.message : 'Erro ao salvar curso.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCourse(false);
   };
 
   const handleDelete = async (course: Course) => {
@@ -172,6 +192,18 @@ export function CoursesPage() {
           />
         </div>
         <select
+          value={employeeFilter}
+          onChange={(e) => setEmployeeFilter(e.target.value)}
+          className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
+        >
+          <option value="">Todos os colaboradores</option>
+          {availableEmployees.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+            </option>
+          ))}
+        </select>
+        <select
           value={validityFilter}
           onChange={(e) => setValidityFilter(e.target.value)}
           className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
@@ -210,27 +242,43 @@ export function CoursesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {filtered.map((c) => (
-                  <tr key={c.id} className="hover:bg-[var(--bg-subtle)]/50">
-                    <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">{c.name}</td>
-                    <td className="px-4 py-3 text-[var(--text-secondary)]">
-                      {getEmployeeName(state, c.employeeId)}
-                    </td>
-                    <td className="px-4 py-3 font-mono-num">{formatDateBR(c.start) || '—'}</td>
-                    <td className="px-4 py-3 font-mono-num">{formatDateBR(c.expiry) || '—'}</td>
-                    <td className="px-4 py-3">{statusBadge(c.expiry)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <Button size="sm" variant="secondary" onClick={() => openModal(c)}>
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="sm" variant="danger" onClick={() => void handleDelete(c)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((c) => {
+                  const empCoursesCount = courseCountByEmployee.get(c.employeeId) || 1;
+                  return (
+                    <tr key={c.id} className="hover:bg-[var(--bg-subtle)]/50">
+                      <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">{c.name}</td>
+                      <td className="px-4 py-3 text-[var(--text-secondary)]">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span>{getEmployeeName(state, c.employeeId)}</span>
+                          {empCoursesCount > 1 && (
+                            <Badge tone="info">{empCoursesCount} cursos</Badge>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono-num">{formatDateBR(c.start) || '—'}</td>
+                      <td className="px-4 py-3 font-mono-num">{formatDateBR(c.expiry) || '—'}</td>
+                      <td className="px-4 py-3">{statusBadge(c.expiry)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Adicionar outro curso para este colaborador"
+                            onClick={() => openModal(null, c.employeeId)}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => openModal(c)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button size="sm" variant="danger" onClick={() => void handleDelete(c)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -247,6 +295,17 @@ export function CoursesPage() {
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
               Cancelar
             </Button>
+            {!editing && (
+              <Button
+                type="button"
+                variant="secondary"
+                loading={saving}
+                onClick={() => void submitCourse(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Salvar e adicionar outro
+              </Button>
+            )}
             <Button type="submit" form="course-form" loading={saving}>
               Salvar
             </Button>

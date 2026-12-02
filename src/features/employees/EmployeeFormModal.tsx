@@ -38,6 +38,9 @@ interface FormState {
   childrenList: ChildInfo[];
   cnhType: string;
   cnhExpiry: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  emergencyContactAddress: string;
 }
 
 export function EmployeeFormModal({
@@ -82,7 +85,10 @@ export function EmployeeFormModal({
     hasChildren: 'Não',
     childrenList: [],
     cnhType: '',
-    cnhExpiry: ''
+    cnhExpiry: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+    emergencyContactAddress: ''
   });
 
   useEffect(() => {
@@ -122,7 +128,10 @@ export function EmployeeFormModal({
           ? employee.childrenList.map((c) => ({ name: c.name || '', age: c.age || '' }))
           : [],
         cnhType: employee.cnhType || '',
-        cnhExpiry: employee.cnhExpiry || ''
+        cnhExpiry: employee.cnhExpiry || '',
+        emergencyContactName: employee.emergencyContactName || '',
+        emergencyContactPhone: maskPhone(employee.emergencyContactPhone || ''),
+        emergencyContactAddress: employee.emergencyContactAddress || ''
       });
     } else {
       setLastLookedUpCep('');
@@ -152,7 +161,10 @@ export function EmployeeFormModal({
         hasChildren: 'Não',
         childrenList: [],
         cnhType: '',
-        cnhExpiry: ''
+        cnhExpiry: '',
+        emergencyContactName: '',
+        emergencyContactPhone: '',
+        emergencyContactAddress: ''
       });
     }
   }, [open, employee, isOperational, motoristasSector, state.sectors]);
@@ -244,7 +256,10 @@ export function EmployeeFormModal({
         .filter((c) => c.name.trim())
         .map((c) => ({ name: c.name.trim(), age: String(c.age || '').trim() })),
       cnhType: form.cnhType,
-      cnhExpiry: form.cnhExpiry
+      cnhExpiry: form.cnhExpiry,
+      emergencyContactName: form.emergencyContactName.trim(),
+      emergencyContactPhone: maskPhone(form.emergencyContactPhone),
+      emergencyContactAddress: form.emergencyContactAddress.trim()
     };
 
     setSaving(true);
@@ -381,6 +396,37 @@ export function EmployeeFormModal({
                 <option value="União estável">União estável</option>
               </Select>
             </Field>
+            <div className="sm:col-span-2 pt-2 mt-1 border-t border-[var(--border-subtle)]">
+              <p className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-3">
+                Contato de Emergência (SOS)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Nome do contato de emergência">
+                  <Input
+                    value={form.emergencyContactName}
+                    onChange={(e) => setForm({ ...form, emergencyContactName: e.target.value })}
+                    placeholder="Ex.: Maria Silva (Mãe / Cônjuge)"
+                  />
+                </Field>
+                <Field label="Telefone de emergência">
+                  <Input
+                    value={form.emergencyContactPhone}
+                    maxLength={15}
+                    onChange={(e) =>
+                      setForm({ ...form, emergencyContactPhone: maskPhone(e.target.value) })
+                    }
+                    placeholder="(82) 99999-9999"
+                  />
+                </Field>
+                <Field label="Endereço do contato de emergência" className="sm:col-span-2">
+                  <Input
+                    value={form.emergencyContactAddress}
+                    onChange={(e) => setForm({ ...form, emergencyContactAddress: e.target.value })}
+                    placeholder="Rua, número, bairro, cidade"
+                  />
+                </Field>
+              </div>
+            </div>
           </div>
         )}
 

@@ -41,7 +41,7 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const OPERATIONAL_VIEWS: ViewId[] = ['scales', 'employees', 'courses', 'credentials'];
+const OPERATIONAL_VIEWS: ViewId[] = ['scales', 'employees', 'courses', 'credentials', 'sos'];
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);

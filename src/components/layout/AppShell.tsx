@@ -20,6 +20,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Siren,
   Sun,
   Timer,
   Users,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { ViewId } from '../../types/rh';
+import { FloatingNotifications } from './FloatingNotifications';
 
 interface NavGroup {
   label: string;
@@ -49,6 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'scales', label: 'Escalas Mensais', icon: CalendarDays, operational: true },
       { id: 'delays', label: 'Atrasos e Ponto', icon: Clock },
       { id: 'overtime', label: 'Horas Extras', icon: Timer },
+      { id: 'night-shift', label: 'Adicional Noturno', icon: Moon },
       { id: 'compensations', label: 'Compensações', icon: RefreshCw }
     ]
   },
@@ -56,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Pessoas',
     items: [
       { id: 'employees', label: 'Colaboradores', icon: Users, operational: true },
+      { id: 'sos', label: 'SOS / Emergência', icon: Siren, operational: true },
       { id: 'leave', label: 'Férias e Afastamentos', icon: Palmtree },
       { id: 'courses', label: 'Cursos', icon: Award, operational: true },
       { id: 'credentials', label: 'Credenciais', icon: CreditCard, operational: true }
@@ -82,6 +86,8 @@ const VIEW_TITLES: Record<ViewId, string> = {
   leave: 'Férias e Afastamentos',
   compensations: 'Compensações',
   overtime: 'Horas Extras',
+  'night-shift': 'Adicional Noturno',
+  sos: 'SOS — Contatos de Emergência',
   reminders: 'Lembretes e Alertas',
   settings: 'Configurações'
 };
@@ -346,6 +352,8 @@ export function AppShell({
 
         <main className="flex-1 min-w-0 overflow-x-clip p-4 sm:p-6 max-w-[1600px] w-full mx-auto">{children}</main>
       </div>
+
+      <FloatingNotifications />
     </div>
   );
 }

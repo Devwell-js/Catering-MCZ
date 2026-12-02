@@ -8,10 +8,12 @@ import {
   Clock,
   CreditCard,
   LayoutDashboard,
+  Moon,
   Palmtree,
   RefreshCw,
   Search,
   Settings,
+  Siren,
   Timer,
   User,
   Users
@@ -25,8 +27,10 @@ const NAV_COMMANDS: Array<{ id: ViewId; label: string; group: string; icon: type
   { id: 'scales', label: 'Escalas Mensais', group: 'Operação', icon: CalendarDays },
   { id: 'delays', label: 'Controle de Atrasos e Ponto', group: 'Operação', icon: Clock },
   { id: 'overtime', label: 'Horas Extras', group: 'Operação', icon: Timer },
+  { id: 'night-shift', label: 'Adicional Noturno (CLT)', group: 'Operação', icon: Moon },
   { id: 'compensations', label: 'Compensações de Feriados', group: 'Operação', icon: RefreshCw },
   { id: 'employees', label: 'Colaboradores', group: 'Pessoas', icon: Users },
+  { id: 'sos', label: 'SOS — Contatos de Emergência', group: 'Pessoas', icon: Siren },
   { id: 'leave', label: 'Férias, Afastamentos e Avisos', group: 'Pessoas', icon: Palmtree },
   { id: 'courses', label: 'Cursos dos Colaboradores', group: 'Pessoas', icon: Award },
   { id: 'credentials', label: 'Credenciais', group: 'Pessoas', icon: CreditCard },
@@ -67,7 +71,7 @@ export function CommandPalette({
   const allowedViews = useMemo(() => {
     const q = query.trim().toLowerCase();
     return NAV_COMMANDS.filter((item) => {
-      if (isOperational && !['scales', 'employees', 'courses', 'credentials'].includes(item.id)) {
+      if (isOperational && !['scales', 'employees', 'courses', 'credentials', 'sos'].includes(item.id)) {
         return false;
       }
       if (!q) return true;

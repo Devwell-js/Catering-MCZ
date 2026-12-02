@@ -84,7 +84,7 @@ export function CredentialsPage() {
         employeeId,
         date,
         type,
-        expiry: type === 'Permanente' ? '' : expiry
+        expiry
       };
       if (editing) {
         await api.updateCredential(editing.id, payload);
@@ -205,7 +205,7 @@ export function CredentialsPage() {
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {filtered.map((q) => {
-                  const st = q.type === 'Temporária' ? getValidityStatus(q.expiry) : 'valid';
+                  const st = q.expiry ? getValidityStatus(q.expiry) : 'none';
                   return (
                     <tr key={q.id} className="hover:bg-[var(--bg-subtle)]/50">
                       <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">
@@ -217,7 +217,7 @@ export function CredentialsPage() {
                       </td>
                       <td className="px-4 py-3 font-mono-num">{formatDateBR(q.expiry) || '—'}</td>
                       <td className="px-4 py-3">
-                        {q.type === 'Permanente' ? (
+                        {st === 'none' ? (
                           <Badge tone="success">Sem validade</Badge>
                         ) : st === 'expired' ? (
                           <Badge tone="danger">Vencida</Badge>
@@ -279,20 +279,24 @@ export function CredentialsPage() {
             <Select
               value={type}
               onChange={(e) => {
-                const next = e.target.value;
-                setType(next);
-                if (next === 'Permanente') setExpiry('');
+                setType(e.target.value);
               }}
             >
               <option value="Temporária">Temporária</option>
               <option value="Permanente">Permanente</option>
             </Select>
           </Field>
-          {type !== 'Permanente' && (
-            <Field label="Vencimento *" className="sm:col-span-2">
-              <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} required />
-            </Field>
-          )}
+          <Field
+            label={type === 'Temporária' ? 'Vencimento *' : 'Data de validade'}
+            className="sm:col-span-2"
+          >
+            <Input
+              type="date"
+              value={expiry}
+              onChange={(e) => setExpiry(e.target.value)}
+              required={type === 'Temporária'}
+            />
+          </Field>
         </form>
       </Modal>
     </div>

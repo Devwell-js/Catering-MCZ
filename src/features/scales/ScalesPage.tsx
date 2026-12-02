@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Printer, Undo2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, GripVertical, Printer, Undo2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
@@ -44,6 +44,8 @@ export function ScalesPage() {
   const [selection, setSelection] = useState<ScaleSelection | null>(null);
   const [fillTargetDays, setFillTargetDays] = useState<{ employeeId: string; days: number[] } | null>(null);
   const [undoCopy, setUndoCopy] = useState<ScaleUndoSnapshot | null>(null);
+  const [draggingEmpId, setDraggingEmpId] = useState<string | null>(null);
+  const [dragOverEmpId, setDragOverEmpId] = useState<string | null>(null);
 
   const activeSectors = useMemo(
     () => state.sectors.filter((s) => s.active && !s.deleted),
@@ -65,10 +67,71 @@ export function ScalesPage() {
 
   const sectorEmployees = useMemo(
     () =>
-      state.employees.filter(
-        (e) => e.sectorId === effectiveSectorId && e.status === 'ativo'
-      ),
+      state.employees
+        .filter((e) => e.sectorId === effectiveSectorId && e.status === 'ativo')
+        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)),
     [state.employees, effectiveSectorId]
+  );
+
+  const persistEmployeeOrder = useCallback(
+    async (reorderedSectorList: typeof sectorEmployees) => {
+      const orderMap = new Map<string, number>();
+      reorderedSectorList.forEach((emp, idx) => {
+        orderMap.set(emp.id, idx + 1);
+      });
+
+      setState((prev) => ({
+        ...prev,
+        employees: prev.employees
+          .map((emp) =>
+            orderMap.has(emp.id) ? { ...emp, sortOrder: orderMap.get(emp.id)! } : emp
+          )
+          .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      }));
+
+      setSaveStatus('saving');
+      try {
+        await api.reorderEmployees(reorderedSectorList.map((e) => e.id));
+        setSaveStatus('saved');
+      } catch {
+        setSaveStatus('error');
+        toast.error('Erro ao salvar a nova ordem dos colaboradores.');
+      }
+    },
+    [setState, setSaveStatus, toast]
+  );
+
+  const handleMoveEmployee = useCallback(
+    (empId: string, direction: -1 | 1) => {
+      const idx = sectorEmployees.findIndex((e) => e.id === empId);
+      const targetIdx = idx + direction;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= sectorEmployees.length) return;
+      const next = [...sectorEmployees];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      void persistEmployeeOrder(next);
+    },
+    [sectorEmployees, persistEmployeeOrder]
+  );
+
+  const handleDropEmployee = useCallback(
+    (targetEmpId: string) => {
+      if (!draggingEmpId || draggingEmpId === targetEmpId) {
+        setDraggingEmpId(null);
+        setDragOverEmpId(null);
+        return;
+      }
+      const fromIdx = sectorEmployees.findIndex((e) => e.id === draggingEmpId);
+      const toIdx = sectorEmployees.findIndex((e) => e.id === targetEmpId);
+      setDraggingEmpId(null);
+      setDragOverEmpId(null);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const next = [...sectorEmployees];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      void persistEmployeeOrder(next);
+    },
+    [draggingEmpId, sectorEmployees, persistEmployeeOrder]
   );
 
   const activeCells = useMemo(
@@ -545,17 +608,59 @@ export function ScalesPage() {
                   <th className="sticky left-[68px] top-0 z-20 w-[112px] min-w-[112px] border-r border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2 py-2 text-left text-[11px] font-bold uppercase text-[var(--text-muted)]">
                     Dia
                   </th>
-                  {sectorEmployees.map((e) => {
+                  {sectorEmployees.map((e, colIdx) => {
                     const width = Math.min(
                       186,
                       Math.max(124, Math.max(e.name.length * 5.4, (e.role || '').length * 4.5) + 42)
                     );
+                    const isDragTarget = dragOverEmpId === e.id && draggingEmpId !== e.id;
                     return (
                       <th
                         key={e.id}
                         style={{ width, minWidth: width }}
-                        className="sticky top-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-2 text-center align-top"
+                        draggable
+                        onDragStart={() => setDraggingEmpId(e.id)}
+                        onDragOver={(ev) => {
+                          ev.preventDefault();
+                          if (dragOverEmpId !== e.id) setDragOverEmpId(e.id);
+                        }}
+                        onDrop={() => handleDropEmployee(e.id)}
+                        onDragEnd={() => {
+                          setDraggingEmpId(null);
+                          setDragOverEmpId(null);
+                        }}
+                        className={`sticky top-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-2 text-center align-top transition-colors ${
+                          isDragTarget ? 'ring-2 ring-inset ring-[#0b3b6e] bg-blue-50/70 dark:bg-blue-950/50' : ''
+                        }`}
                       >
+                        <div className="no-print flex items-center justify-between gap-0.5 mb-1 text-[var(--text-muted)]">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveEmployee(e.id, -1)}
+                            disabled={colIdx === 0}
+                            title="Mover para esquerda"
+                            aria-label={`Mover ${e.name} para a esquerda`}
+                            className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[10px] cursor-grab active:cursor-grabbing select-none"
+                            title="Arraste para reordenar coluna"
+                          >
+                            <GripVertical className="h-3 w-3" />
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveEmployee(e.id, 1)}
+                            disabled={colIdx === sectorEmployees.length - 1}
+                            title="Mover para direita"
+                            aria-label={`Mover ${e.name} para a direita`}
+                            className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                         <div className="text-xs font-bold text-[var(--text-primary)] leading-tight break-words">
                           {e.name}
                         </div>
@@ -676,6 +781,27 @@ export function ScalesPage() {
             </table>
           </div>
         )}
+
+        <div className="print-only-signatures">
+          <div className="print-signature-box">
+            <div className="print-signature-line">
+              <span className="print-signature-name">MAXWELL FREITAS</span>
+              <span className="print-signature-role">Analista de RH</span>
+            </div>
+          </div>
+          <div className="print-signature-box">
+            <div className="print-signature-line">
+              <span className="print-signature-name">JULIA FARIAS</span>
+              <span className="print-signature-role">Nutricionista</span>
+            </div>
+          </div>
+          <div className="print-signature-box">
+            <div className="print-signature-line">
+              <span className="print-signature-name">MARCELA RICCIARDI</span>
+              <span className="print-signature-role">Gerente de RH</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <p className="no-print text-xs text-[var(--text-muted)]">

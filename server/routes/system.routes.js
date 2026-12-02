@@ -137,8 +137,10 @@ router.post(
             id, name, role, sector_id, entry_time, exit_time, status, notes, cpf, admission,
             periodic_date, birth_date, sex, marital_status, street, house_number, neighborhood,
             city, address, address_full, cep, dependents, dependents_list, has_children,
-            children_list, cnh_type, cnh_expiry, phone, email, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            children_list, cnh_type, cnh_expiry, phone, email,
+            emergency_contact_name, emergency_contact_phone, emergency_contact_address, sort_order,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             e.id || uid('e'),
             String(e.name || ''),
@@ -169,6 +171,10 @@ router.post(
             e.cnhExpiry || '',
             e.phone || '',
             e.email || '',
+            e.emergencyContactName || '',
+            e.emergencyContactPhone || '',
+            e.emergencyContactAddress || '',
+            Number(e.sortOrder || 0),
             e.createdAt || '',
             e.updatedAt || ''
           ]

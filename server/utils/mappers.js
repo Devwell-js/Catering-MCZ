@@ -42,6 +42,10 @@ export function mapEmployee(row) {
     cnhExpiry: row.cnh_expiry || '',
     phone: row.phone || '',
     email: row.email || '',
+    emergencyContactName: row.emergency_contact_name || '',
+    emergencyContactPhone: row.emergency_contact_phone || '',
+    emergencyContactAddress: row.emergency_contact_address || '',
+    sortOrder: Number(row.sort_order || 0),
     createdAt: row.created_at || '',
     updatedAt: row.updated_at || ''
   };
@@ -98,7 +102,7 @@ export async function buildState(userRole = 'admin') {
     await queryAll('SELECT id, name, active, deleted, sort_order FROM sectors ORDER BY sort_order ASC')
   ).map(mapSector);
 
-  const allEmployees = (await queryAll('SELECT * FROM employees')).map(mapEmployee);
+  const allEmployees = (await queryAll('SELECT * FROM employees ORDER BY sort_order ASC, name ASC')).map(mapEmployee);
   const allCourses = (await queryAll('SELECT * FROM courses')).map((c) => ({
     id: c.id,
     name: c.name,

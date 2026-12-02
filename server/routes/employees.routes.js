@@ -1,10 +1,10 @@
 import express from 'express';
 import { z } from 'zod';
-import { queryAll, queryGet, execute, uid } from '../db.js';
+import { queryAll, queryGet, execute, withTransaction, uid } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { ah, logAudit } from '../utils/audit.js';
 import { isValidCPF, normalizeCpfDigits } from '../utils/domain.js';
-import { getMotoristasSector, mapEmployee } from '../utils/mappers.js';
+import { canOperationalAccessEmployee, getMotoristasSector, mapEmployee } from '../utils/mappers.js';
 import { parseWithSchema } from '../utils/validation.js';
 
 const router = express.Router();
@@ -45,7 +45,21 @@ const employeeSchema = z.object({
   cnhType: z.string().optional().default(''),
   cnhExpiry: z.string().optional().default(''),
   phone: z.string().optional().default(''),
-  email: z.string().optional().default('')
+  email: z.string().optional().default(''),
+  emergencyContactName: z.string().optional().default(''),
+  emergencyContactPhone: z.string().optional().default(''),
+  emergencyContactAddress: z.string().optional().default(''),
+  sortOrder: z.number().optional()
+});
+
+const sosSchema = z.object({
+  emergencyContactName: z.string().optional().default(''),
+  emergencyContactPhone: z.string().optional().default(''),
+  emergencyContactAddress: z.string().optional().default('')
+});
+
+const reorderSchema = z.object({
+  orderedIds: z.array(z.string().min(1)).min(1, 'Informe a lista de colaboradores.')
 });
 
 async function findEmployeeByCpfDigits(digits, excludeId = '') {
@@ -91,13 +105,19 @@ router.post(
     const id = uid('e');
     const now = new Date().toISOString();
 
+    const maxSortRow = await queryGet('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM employees');
+    const nextSortOrder =
+      typeof body.sortOrder === 'number' ? body.sortOrder : Number(maxSortRow?.max_order || 0) + 1;
+
     await execute(
       `INSERT INTO employees (
         id, name, role, sector_id, entry_time, exit_time, status, notes, cpf, admission,
         periodic_date, birth_date, sex, marital_status, street, house_number, neighborhood,
         city, address, address_full, cep, dependents, dependents_list, has_children,
-        children_list, cnh_type, cnh_expiry, phone, email, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        children_list, cnh_type, cnh_expiry, phone, email,
+        emergency_contact_name, emergency_contact_phone, emergency_contact_address, sort_order,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         body.name,
@@ -128,6 +148,10 @@ router.post(
         body.cnhExpiry,
         body.phone,
         body.email,
+        body.emergencyContactName,
+        body.emergencyContactPhone,
+        body.emergencyContactAddress,
+        nextSortOrder,
         now,
         now
       ]
@@ -136,6 +160,81 @@ router.post(
     const created = await queryGet('SELECT * FROM employees WHERE id = ?', [id]);
     await logAudit(req, 'CREATE', 'employee', id, `Colaborador cadastrado: ${body.name}`);
     return res.status(201).json(mapEmployee(created));
+  })
+);
+
+router.put(
+  '/employees/reorder',
+  requireAuth,
+  ah(async (req, res) => {
+    const parsed = parseWithSchema(reorderSchema, req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const { orderedIds } = parsed.data;
+
+    if (req.user.role === 'operational') {
+      for (const id of orderedIds) {
+        if (!(await canOperationalAccessEmployee(id))) {
+          return res
+            .status(403)
+            .json({ error: 'Acesso permitido apenas para colaboradores do setor Motoristas.' });
+        }
+      }
+    }
+
+    const now = new Date().toISOString();
+    await withTransaction(async (tx) => {
+      for (let i = 0; i < orderedIds.length; i++) {
+        await tx.run('UPDATE employees SET sort_order = ?, updated_at = ? WHERE id = ?', [
+          i + 1,
+          now,
+          orderedIds[i]
+        ]);
+      }
+    });
+
+    await logAudit(req, 'UPDATE', 'employee', 'reorder', 'Ordem dos colaboradores na escala atualizada');
+    return res.json({ ok: true });
+  })
+);
+
+router.patch(
+  '/employees/:id/sos',
+  requireAuth,
+  ah(async (req, res) => {
+    const existing = await queryGet('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+    if (!existing) return res.status(404).json({ error: 'Colaborador não encontrado.' });
+
+    if (req.user.role === 'operational' && !(await canOperationalAccessEmployee(req.params.id))) {
+      return res
+        .status(403)
+        .json({ error: 'Acesso permitido apenas para colaboradores do setor Motoristas.' });
+    }
+
+    const parsed = parseWithSchema(sosSchema, req.body);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+
+    const { emergencyContactName, emergencyContactPhone, emergencyContactAddress } = parsed.data;
+    const now = new Date().toISOString();
+
+    await execute(
+      `UPDATE employees SET
+        emergency_contact_name = ?,
+        emergency_contact_phone = ?,
+        emergency_contact_address = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [
+        emergencyContactName.trim(),
+        emergencyContactPhone.trim(),
+        emergencyContactAddress.trim(),
+        now,
+        req.params.id
+      ]
+    );
+
+    const updated = await queryGet('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+    await logAudit(req, 'UPDATE', 'employee', req.params.id, `Contato SOS atualizado: ${existing.name}`);
+    return res.json(mapEmployee(updated));
   })
 );
 
@@ -174,7 +273,9 @@ router.put(
         cpf = ?, admission = ?, periodic_date = ?, birth_date = ?, sex = ?, marital_status = ?,
         street = ?, house_number = ?, neighborhood = ?, city = ?, address = ?, address_full = ?,
         cep = ?, dependents = ?, dependents_list = ?, has_children = ?, children_list = ?,
-        cnh_type = ?, cnh_expiry = ?, phone = ?, email = ?, updated_at = ?
+        cnh_type = ?, cnh_expiry = ?, phone = ?, email = ?,
+        emergency_contact_name = ?, emergency_contact_phone = ?, emergency_contact_address = ?,
+        updated_at = ?
       WHERE id = ?`,
       [
         body.name,
@@ -205,6 +306,9 @@ router.put(
         body.cnhExpiry,
         body.phone,
         body.email,
+        body.emergencyContactName,
+        body.emergencyContactPhone,
+        body.emergencyContactAddress,
         now,
         req.params.id
       ]

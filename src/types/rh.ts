@@ -11,6 +11,8 @@ export type ViewId =
   | 'leave'
   | 'compensations'
   | 'overtime'
+  | 'night-shift'
+  | 'sos'
   | 'reminders'
   | 'settings';
 
@@ -70,6 +72,10 @@ export interface Employee {
   cnhExpiry: string;
   phone: string;
   email: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  emergencyContactAddress: string;
+  sortOrder?: number;
   createdAt?: string;
   updatedAt?: string;
 }

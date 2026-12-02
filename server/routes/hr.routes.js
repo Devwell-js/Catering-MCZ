@@ -186,7 +186,7 @@ router.post(
 
     const id = uid('q');
     const now = new Date().toISOString();
-    const cleanExpiry = type === 'Permanente' ? '' : expiry || '';
+    const cleanExpiry = expiry || '';
     await execute(
       'INSERT INTO credentials (id, employee_id, date, type, expiry_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [id, employeeId, date, type || 'Temporária', cleanExpiry, now, now]
@@ -230,7 +230,7 @@ router.put(
     }
 
     const now = new Date().toISOString();
-    const cleanExpiry = type === 'Permanente' ? '' : expiry || '';
+    const cleanExpiry = expiry || '';
     await execute(
       'UPDATE credentials SET employee_id = ?, date = ?, type = ?, expiry_date = ?, updated_at = ? WHERE id = ?',
       [employeeId, date, type || 'Temporária', cleanExpiry, now, req.params.id]

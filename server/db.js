@@ -161,6 +161,10 @@ export async function initDatabase() {
       cnh_expiry TEXT DEFAULT '',
       phone TEXT DEFAULT '',
       email TEXT DEFAULT '',
+      emergency_contact_name TEXT DEFAULT '',
+      emergency_contact_phone TEXT DEFAULT '',
+      emergency_contact_address TEXT DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT,
       updated_at TEXT
     );
@@ -301,6 +305,18 @@ export async function initDatabase() {
   }
   if (!empCols.includes('email')) {
     await execute("ALTER TABLE employees ADD COLUMN email TEXT DEFAULT '';");
+  }
+  if (!empCols.includes('emergency_contact_name')) {
+    await execute("ALTER TABLE employees ADD COLUMN emergency_contact_name TEXT DEFAULT '';");
+  }
+  if (!empCols.includes('emergency_contact_phone')) {
+    await execute("ALTER TABLE employees ADD COLUMN emergency_contact_phone TEXT DEFAULT '';");
+  }
+  if (!empCols.includes('emergency_contact_address')) {
+    await execute("ALTER TABLE employees ADD COLUMN emergency_contact_address TEXT DEFAULT '';");
+  }
+  if (!empCols.includes('sort_order')) {
+    await execute('ALTER TABLE employees ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;');
   }
 
   const delayCols = (await queryAll('PRAGMA table_info(delays)')).map((c) => c.name);

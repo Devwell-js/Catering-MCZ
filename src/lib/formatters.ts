@@ -311,7 +311,11 @@ export function normalizeEmployee(e: Employee): Employee {
     neighborhood: e.neighborhood || addressParts[1] || '',
     city: e.city || addressParts[2] || '',
     dependentsList: Array.isArray(e.dependentsList) ? e.dependentsList : [],
-    childrenList: Array.isArray(e.childrenList) ? e.childrenList : []
+    childrenList: Array.isArray(e.childrenList) ? e.childrenList : [],
+    emergencyContactName: e.emergencyContactName || '',
+    emergencyContactPhone: e.emergencyContactPhone || '',
+    emergencyContactAddress: e.emergencyContactAddress || '',
+    sortOrder: Number(e.sortOrder || 0)
   };
 }
 

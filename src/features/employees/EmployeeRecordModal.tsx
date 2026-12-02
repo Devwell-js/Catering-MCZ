@@ -57,14 +57,16 @@ export function EmployeeRecordModal({
     full?: boolean;
   }) => (
     <div
-      className={`border-b border-dotted border-slate-300 py-1.5 text-xs ${
-        full ? 'col-span-1 sm:col-span-2' : ''
+      className={`employee-record-item border-b border-dotted border-slate-300 py-1.5 text-xs ${
+        full ? 'employee-record-item-full col-span-1 sm:col-span-2' : ''
       }`}
     >
-      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+      <span className="employee-record-label block text-[10px] font-bold uppercase tracking-wider text-slate-500">
         {label}
       </span>
-      <span className="font-medium text-slate-900">{value || 'Não informado'}</span>
+      <span className="employee-record-value font-medium text-slate-900">
+        {value || 'Não informado'}
+      </span>
     </div>
   );
 
@@ -90,7 +92,7 @@ export function EmployeeRecordModal({
         </>
       }
     >
-      <div className="bg-white text-slate-900 rounded-xl border border-slate-200 p-6 space-y-5">
+      <div className="employee-record-print-sheet bg-white text-slate-900 rounded-xl border border-slate-200 p-6 space-y-5">
         <div className="flex items-center gap-4 border-b-2 border-[#0b3b6e] pb-4">
           <div className="flex h-12 w-32 shrink-0 items-center justify-center">
             <img
@@ -120,6 +122,17 @@ export function EmployeeRecordModal({
             <Item label="Telefone / WhatsApp" value={employee.phone} />
             <Item label="E-mail" value={employee.email} />
             <Item label="Situação" value={employee.status === 'ativo' ? 'Ativo' : 'Inativo'} />
+          </div>
+        </div>
+
+        <div>
+          <h4 className="mb-2 border-b border-slate-200 pb-1 text-xs font-bold uppercase tracking-wider text-rose-700">
+            Contato de Emergência (SOS)
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+            <Item label="Nome do contato" value={employee.emergencyContactName} />
+            <Item label="Telefone de emergência" value={employee.emergencyContactPhone} />
+            <Item label="Endereço do contato" value={employee.emergencyContactAddress} full />
           </div>
         </div>
 

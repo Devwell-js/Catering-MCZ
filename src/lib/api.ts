@@ -86,6 +86,23 @@ export const api = {
     apiFetch('/api/employees', { method: 'POST', body: JSON.stringify(payload) }),
   updateEmployee: (id: string, payload: Record<string, unknown>) =>
     apiFetch(`/api/employees/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  updateEmployeeSos: (
+    id: string,
+    payload: {
+      emergencyContactName: string;
+      emergencyContactPhone: string;
+      emergencyContactAddress: string;
+    }
+  ) =>
+    apiFetch(`/api/employees/${encodeURIComponent(id)}/sos`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    }),
+  reorderEmployees: (orderedIds: string[]) =>
+    apiFetch<{ ok: boolean }>('/api/employees/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ orderedIds })
+    }),
   deleteEmployee: (id: string) =>
     apiFetch(`/api/employees/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
