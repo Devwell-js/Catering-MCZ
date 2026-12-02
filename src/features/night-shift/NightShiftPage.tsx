@@ -11,7 +11,7 @@ import {
 } from '../../lib/formatters';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Panel, PanelBody, PanelHeader } from '../../components/ui/Card';
+import { Panel } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Field, Input, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -222,13 +222,17 @@ export function NightShiftPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Form Card */}
-        <Panel className="lg:col-span-5">
-          <PanelHeader
-            title="Informar Jornada Manual"
-            subtitle="Preencha os horários trabalhados para cálculo imediato."
-            icon={Clock}
-          />
-          <PanelBody className="space-y-4">
+        <Panel
+          className="lg:col-span-5"
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#0b3b6e] dark:text-blue-400" />
+              Informar Jornada Manual
+            </span>
+          }
+          subtitle="Preencha os horários trabalhados para cálculo imediato."
+          bodyClassName="p-4 space-y-4"
+        >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Field label="Colaborador (opcional)" className="sm:col-span-2">
                 <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
@@ -285,25 +289,28 @@ export function NightShiftPage() {
                 Adicionar cálculo à lista
               </Button>
             </div>
-          </PanelBody>
         </Panel>
 
         {/* Result Breakdown Card */}
-        <Panel className="lg:col-span-7">
-          <PanelHeader
-            title="Resultado Detalhado (CLT)"
-            subtitle="Conversão automática: 1 hora noturna = 52m30s (fator 60 / 52,5)"
-            icon={Calculator}
-            action={
-              result && (
-                <Badge tone={result.nightClockMinutes > 0 ? 'purple' : 'neutral'}>
-                  <Moon className="h-3 w-3" />
-                  {result.nightClockMinutes > 0 ? 'Com adicional noturno' : 'Sem horário noturno'}
-                </Badge>
-              )
-            }
-          />
-          <PanelBody>
+        <Panel
+          className="lg:col-span-7"
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Calculator className="h-4 w-4 text-[#0b3b6e] dark:text-blue-400" />
+              Resultado Detalhado (CLT)
+            </span>
+          }
+          subtitle="Conversão automática: 1 hora noturna = 52m30s (fator 60 / 52,5)"
+          actions={
+            result && (
+              <Badge tone={result.nightClockMinutes > 0 ? 'purple' : 'neutral'}>
+                <Moon className="h-3 w-3" />
+                {result.nightClockMinutes > 0 ? 'Com adicional noturno' : 'Sem horário noturno'}
+              </Badge>
+            )
+          }
+          bodyClassName="p-4"
+        >
             {!result ? (
               <EmptyState
                 icon={Moon}
@@ -392,30 +399,32 @@ export function NightShiftPage() {
                 </div>
               </div>
             )}
-          </PanelBody>
         </Panel>
       </div>
 
       {/* History List */}
-      <Panel>
-        <PanelHeader
-          title="Registros Calculados"
-          subtitle={
-            history.length > 0
-              ? `${history.length} cálculo(s) | Total relógio noturno: ${formatMinutesHM(
-                  totals.nightClockMinutes
-                )} | Total reduzido (52m30s): ${formatDecimalHours(totals.reducedNightHours)}`
-              : 'Adicione cálculos acima para comparar jornadas ou exportar em planilha.'
-          }
-          icon={Moon}
-          action={
-            history.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => void handleClearList()}>
-                Limpar lista
-              </Button>
-            )
-          }
-        />
+      <Panel
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Moon className="h-4 w-4 text-[#0b3b6e] dark:text-blue-400" />
+            Registros Calculados
+          </span>
+        }
+        subtitle={
+          history.length > 0
+            ? `${history.length} cálculo(s) | Total relógio noturno: ${formatMinutesHM(
+                totals.nightClockMinutes
+              )} | Total reduzido (52m30s): ${formatDecimalHours(totals.reducedNightHours)}`
+            : 'Adicione cálculos acima para comparar jornadas ou exportar em planilha.'
+        }
+        actions={
+          history.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => void handleClearList()}>
+              Limpar lista
+            </Button>
+          )
+        }
+      >
         {history.length === 0 ? (
           <EmptyState
             icon={Calculator}
