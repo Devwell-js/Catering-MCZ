@@ -1,5 +1,5 @@
 import express from 'express';
-import { execute, withTransaction } from '../db.js';
+import { batchWrite, execute } from '../db.js';
 import { requireAuth } from '../auth.js';
 import { ah, logAudit } from '../utils/audit.js';
 import { getScheduleSectorId } from '../utils/domain.js';
@@ -23,27 +23,33 @@ router.put(
     }
 
     const cells = req.body?.cells || {};
-    await withTransaction(async (tx) => {
-      await tx.run('DELETE FROM schedule_cells WHERE schedule_key = ?', [scheduleKey]);
-      const sql = `
-        INSERT INTO schedule_cells (schedule_key, employee_id, day, entry, exit, status, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `;
-      for (const [cellKey, cell] of Object.entries(cells)) {
-        if (!cell || typeof cell !== 'object') continue;
-        const lastDash = cellKey.lastIndexOf('-');
-        if (lastDash <= 0) continue;
-        const employeeId = cellKey.slice(0, lastDash);
-        const day = Number(cellKey.slice(lastDash + 1));
-        if (!employeeId || !Number.isInteger(day) || day < 1 || day > 31) continue;
-        const entry = String(cell.entry ?? cell.value ?? '');
-        const exit = String(cell.exit ?? '');
-        const status = String(cell.status ?? '');
-        const notes = String(cell.notes ?? '');
-        if (!entry && !exit && !status && !notes) continue;
-        await tx.run(sql, [scheduleKey, employeeId, day, entry, exit, status, notes]);
-      }
-    });
+    const insertSql = `
+      INSERT INTO schedule_cells (schedule_key, employee_id, day, entry, exit, status, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `;
+    const statements = [
+      { sql: 'DELETE FROM schedule_cells WHERE schedule_key = ?', args: [scheduleKey] }
+    ];
+
+    for (const [cellKey, cell] of Object.entries(cells)) {
+      if (!cell || typeof cell !== 'object') continue;
+      const lastDash = cellKey.lastIndexOf('-');
+      if (lastDash <= 0) continue;
+      const employeeId = cellKey.slice(0, lastDash);
+      const day = Number(cellKey.slice(lastDash + 1));
+      if (!employeeId || !Number.isInteger(day) || day < 1 || day > 31) continue;
+      const entry = String(cell.entry ?? cell.value ?? '');
+      const exit = String(cell.exit ?? '');
+      const status = String(cell.status ?? '');
+      const notes = String(cell.notes ?? '');
+      if (!entry && !exit && !status && !notes) continue;
+      statements.push({
+        sql: insertSql,
+        args: [scheduleKey, employeeId, day, entry, exit, status, notes]
+      });
+    }
+
+    await batchWrite(statements);
 
     await logAudit(req, 'UPDATE', 'schedule', scheduleKey, `Escala salva (${scheduleKey})`);
     return res.json({ ok: true });

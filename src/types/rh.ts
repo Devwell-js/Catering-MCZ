@@ -106,6 +106,7 @@ export interface Course {
 export interface Credential {
   id: string;
   employeeId: string;
+  employeeName?: string;
   date: string;
   type: 'Temporária' | 'Permanente' | string;
   expiry: string;

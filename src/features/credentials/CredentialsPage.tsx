@@ -42,18 +42,17 @@ export function CredentialsPage() {
     [state.employees, isOperational, motoristasSector]
   );
 
-  const baseRows = useMemo(() => {
-    if (!isOperational) return state.credentials;
-    return state.credentials.filter(
-      (q) => state.employees.find((e) => e.id === q.employeeId)?.sectorId === motoristasSector?.id
-    );
-  }, [state.credentials, state.employees, isOperational, motoristasSector]);
+  const baseRows = state.credentials;
+
+  const resolveEmployeeName = (cred: Credential) =>
+    cred.employeeName || getEmployeeName(state, cred.employeeId);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return baseRows.filter((item) => {
       if (typeFilter && item.type !== typeFilter) return false;
-      if (q && !getEmployeeName(state, item.employeeId).toLowerCase().includes(q)) return false;
+      const empName = item.employeeName || getEmployeeName(state, item.employeeId);
+      if (q && !empName.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [baseRows, typeFilter, search, state]);
@@ -107,7 +106,7 @@ export function CredentialsPage() {
   const handleDelete = async (cred: Credential) => {
     const ok = await toast.confirm({
       title: 'Excluir credencial',
-      description: `Deseja excluir a credencial de ${getEmployeeName(state, cred.employeeId)}?`,
+      description: `Deseja excluir a credencial de ${resolveEmployeeName(cred)}?`,
       confirmLabel: 'Excluir',
       variant: 'danger'
     });
@@ -129,7 +128,7 @@ export function CredentialsPage() {
       `credenciais-${todayISO()}.csv`,
       ['Colaborador', 'Data', 'Tipo', 'Vencimento'],
       filtered.map((x) => [
-        getEmployeeName(state, x.employeeId),
+        resolveEmployeeName(x),
         formatDateBR(x.date),
         x.type,
         formatDateBR(x.expiry)
@@ -206,10 +205,15 @@ export function CredentialsPage() {
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {filtered.map((q) => {
                   const st = q.expiry ? getValidityStatus(q.expiry) : 'none';
+                  const canModify =
+                    !isOperational ||
+                    state.employees.some(
+                      (e) => e.id === q.employeeId && e.sectorId === motoristasSector?.id
+                    );
                   return (
                     <tr key={q.id} className="hover:bg-[var(--bg-subtle)]/50">
                       <td className="px-4 py-3 font-semibold text-[var(--text-primary)]">
-                        {getEmployeeName(state, q.employeeId)}
+                        {resolveEmployeeName(q)}
                       </td>
                       <td className="px-4 py-3 font-mono-num">{formatDateBR(q.date) || '—'}</td>
                       <td className="px-4 py-3">
@@ -228,14 +232,18 @@ export function CredentialsPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button size="sm" variant="secondary" onClick={() => openModal(q)}>
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button size="sm" variant="danger" onClick={() => void handleDelete(q)}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+                        {canModify ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button size="sm" variant="secondary" onClick={() => openModal(q)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button size="sm" variant="danger" onClick={() => void handleDelete(q)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[var(--text-muted)]">Consulta</span>
+                        )}
                       </td>
                     </tr>
                   );

@@ -53,12 +53,10 @@ export function mapEmployee(row) {
 
 export async function getMotoristasSector() {
   const sectors = await queryAll('SELECT id, name, active, deleted, sort_order FROM sectors');
-  return sectors.find(
-    (s) =>
-      Number(s.active) === 1 &&
-      Number(s.deleted) === 0 &&
-      s.name.trim().toLocaleLowerCase('pt-BR') === 'motoristas'
-  );
+  return sectors.find((s) => {
+    const n = s.name.trim().toLocaleLowerCase('pt-BR');
+    return Number(s.active) === 1 && Number(s.deleted) === 0 && (n === 'motoristas' || n === 'motorista');
+  });
 }
 
 export async function canOperationalAccessEmployee(employeeId) {
@@ -68,13 +66,13 @@ export async function canOperationalAccessEmployee(employeeId) {
   return Boolean(emp && emp.sector_id === driverSector.id);
 }
 
-export async function syncLeaveToSchedules(tx, employeeId, sectorId, start, end, leaveType) {
-  if (!sectorId || !start || !end) return;
+export function buildLeaveScheduleStatements(employeeId, sectorId, start, end, leaveType) {
+  if (!sectorId || !start || !end) return [];
   const label = leaveType === 'Férias' ? 'Férias' : 'Atestado';
   const status = leaveType === 'Férias' ? 'ferias' : 'atestado';
   const [sy, sm, sd] = start.split('-').map(Number);
   const [ey, em, ed] = end.split('-').map(Number);
-  if (!sy || !ey) return;
+  if (!sy || !ey) return [];
   const current = new Date(Date.UTC(sy, sm - 1, sd));
   const last = new Date(Date.UTC(ey, em - 1, ed));
   const sql = `
@@ -85,25 +83,48 @@ export async function syncLeaveToSchedules(tx, employeeId, sectorId, start, end,
       exit = excluded.exit,
       status = excluded.status
   `;
+  const statements = [];
   while (current <= last) {
     const year = current.getUTCFullYear();
     const month = current.getUTCMonth() + 1;
     const day = current.getUTCDate();
     const key = `${year}-${String(month).padStart(2, '0')}-${sectorId}`;
-    await tx.run(sql, [key, employeeId, day, label, label, status]);
+    statements.push({ sql, args: [key, employeeId, day, label, label, status] });
     current.setUTCDate(current.getUTCDate() + 1);
+  }
+  return statements;
+}
+
+export async function syncLeaveToSchedules(tx, employeeId, sectorId, start, end, leaveType) {
+  const statements = buildLeaveScheduleStatements(employeeId, sectorId, start, end, leaveType);
+  for (const st of statements) {
+    await tx.run(st.sql, st.args);
   }
 }
 
 export async function buildState(userRole = 'admin') {
-  const adminUser = await queryGet("SELECT username FROM users WHERE role = 'admin' LIMIT 1");
-  const lastBackupRow = await queryGet("SELECT value FROM app_meta WHERE key = 'lastBackup'");
-  const sectors = (
-    await queryAll('SELECT id, name, active, deleted, sort_order FROM sectors ORDER BY sort_order ASC')
-  ).map(mapSector);
+  const [
+    adminUser,
+    lastBackupRow,
+    sectorRows,
+    employeeRows,
+    courseRows,
+    credentialRows,
+    scheduleRows
+  ] = await Promise.all([
+    queryGet("SELECT username FROM users WHERE role = 'admin' LIMIT 1"),
+    queryGet("SELECT value FROM app_meta WHERE key = 'lastBackup'"),
+    queryAll('SELECT id, name, active, deleted, sort_order FROM sectors ORDER BY sort_order ASC'),
+    queryAll('SELECT * FROM employees ORDER BY sort_order ASC, name ASC'),
+    queryAll('SELECT * FROM courses'),
+    queryAll('SELECT * FROM credentials'),
+    queryAll('SELECT * FROM schedule_cells')
+  ]);
 
-  const allEmployees = (await queryAll('SELECT * FROM employees ORDER BY sort_order ASC, name ASC')).map(mapEmployee);
-  const allCourses = (await queryAll('SELECT * FROM courses')).map((c) => ({
+  const sectors = sectorRows.map(mapSector);
+  const allEmployees = employeeRows.map(mapEmployee);
+  const empNameById = new Map(allEmployees.map((e) => [e.id, e.name]));
+  const allCourses = courseRows.map((c) => ({
     id: c.id,
     name: c.name,
     employeeId: c.employee_id,
@@ -112,9 +133,10 @@ export async function buildState(userRole = 'admin') {
     createdAt: c.created_at || '',
     updatedAt: c.updated_at || ''
   }));
-  const allCredentials = (await queryAll('SELECT * FROM credentials')).map((q) => ({
+  const allCredentials = credentialRows.map((q) => ({
     id: q.id,
     employeeId: q.employee_id,
+    employeeName: empNameById.get(q.employee_id) || '',
     date: q.date,
     type: q.type,
     expiry: q.expiry_date || '',
@@ -122,7 +144,6 @@ export async function buildState(userRole = 'admin') {
     updatedAt: q.updated_at || ''
   }));
 
-  const scheduleRows = await queryAll('SELECT * FROM schedule_cells');
   const schedules = {};
   for (const cell of scheduleRows) {
     if (!schedules[cell.schedule_key]) {
@@ -135,9 +156,10 @@ export async function buildState(userRole = 'admin') {
   }
 
   if (userRole === 'operational') {
-    const driverSector = sectors.find(
-      (s) => s.active && !s.deleted && s.name.trim().toLocaleLowerCase('pt-BR') === 'motoristas'
-    );
+    const driverSector = sectors.find((s) => {
+      const n = s.name.trim().toLocaleLowerCase('pt-BR');
+      return s.active && !s.deleted && (n === 'motoristas' || n === 'motorista');
+    });
     const driverSectorId = driverSector?.id || '';
     const employees = driverSectorId ? allEmployees.filter((e) => e.sectorId === driverSectorId) : [];
     const empIds = new Set(employees.map((e) => e.id));
@@ -164,12 +186,28 @@ export async function buildState(userRole = 'admin') {
       overtime: [],
       reminders: [],
       courses: allCourses.filter((c) => empIds.has(c.employeeId)),
-      credentials: allCredentials.filter((q) => empIds.has(q.employeeId)),
+      credentials: allCredentials,
       delays: []
     };
   }
 
-  const leaves = (await queryAll('SELECT * FROM leaves')).map((l) => ({
+  const [
+    leaveRows,
+    noticeRows,
+    compensationRows,
+    overtimeRows,
+    delayRows,
+    reminderRows
+  ] = await Promise.all([
+    queryAll('SELECT * FROM leaves'),
+    queryAll('SELECT * FROM notices'),
+    queryAll('SELECT * FROM compensations'),
+    queryAll('SELECT * FROM overtime'),
+    queryAll('SELECT * FROM delays'),
+    queryAll('SELECT * FROM reminders')
+  ]);
+
+  const leaves = leaveRows.map((l) => ({
     id: l.id,
     type: l.type === 'Dispensa médica' ? 'Atestado' : l.type,
     employeeId: l.employee_id,
@@ -182,7 +220,7 @@ export async function buildState(userRole = 'admin') {
     updatedAt: l.updated_at || ''
   }));
 
-  const notices = (await queryAll('SELECT * FROM notices')).map((n) => ({
+  const notices = noticeRows.map((n) => ({
     id: n.id,
     employeeId: n.employee_id,
     sectorId: n.sector_id || '',
@@ -194,7 +232,7 @@ export async function buildState(userRole = 'admin') {
     updatedAt: n.updated_at || ''
   }));
 
-  const compensations = (await queryAll('SELECT * FROM compensations')).map((c) => ({
+  const compensations = compensationRows.map((c) => ({
     id: c.id,
     employeeId: c.employee_id,
     sectorId: c.sector_id || '',
@@ -208,7 +246,7 @@ export async function buildState(userRole = 'admin') {
     updatedAt: c.updated_at || ''
   }));
 
-  const overtime = (await queryAll('SELECT * FROM overtime')).map((o) => ({
+  const overtime = overtimeRows.map((o) => ({
     id: o.id,
     sourceDelayId: o.source_delay_id || '',
     employeeId: o.employee_id,
@@ -225,7 +263,7 @@ export async function buildState(userRole = 'admin') {
     updatedAt: o.updated_at || ''
   }));
 
-  const delays = (await queryAll('SELECT * FROM delays')).map((d) => ({
+  const delays = delayRows.map((d) => ({
     id: d.id,
     employeeId: d.employee_id,
     employeeName: d.employee_name || '',
@@ -244,7 +282,7 @@ export async function buildState(userRole = 'admin') {
     updatedAt: d.updated_at || ''
   }));
 
-  const reminders = (await queryAll('SELECT * FROM reminders')).map((r) => ({
+  const reminders = reminderRows.map((r) => ({
     id: r.id,
     title: r.title,
     text: r.text || r.title,

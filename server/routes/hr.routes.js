@@ -1,10 +1,10 @@
 import express from 'express';
 import { z } from 'zod';
-import { queryGet, execute, withTransaction, uid } from '../db.js';
+import { queryGet, execute, batchWrite, uid } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { ah, logAudit } from '../utils/audit.js';
 import { calcHours, calcDelayMetrics } from '../utils/domain.js';
-import { canOperationalAccessEmployee, syncLeaveToSchedules } from '../utils/mappers.js';
+import { canOperationalAccessEmployee, buildLeaveScheduleStatements } from '../utils/mappers.js';
 import { parseWithSchema } from '../utils/validation.js';
 
 const router = express.Router();
@@ -287,89 +287,89 @@ async function saveDelayAndOvertime(delayId, body, isUpdate) {
     actualExit
   });
   const now = new Date().toISOString();
+  const statements = [
+    { sql: 'DELETE FROM overtime WHERE source_delay_id = ?', args: [delayId] }
+  ];
 
-  return withTransaction(async (tx) => {
-    await tx.run('DELETE FROM overtime WHERE source_delay_id = ?', [delayId]);
+  if (isUpdate) {
+    statements.push({
+      sql: `UPDATE delays SET
+        employee_id = ?, employee_name = ?, date = ?, expected_entry = ?, expected_exit = ?,
+        actual_entry = ?, actual_exit = ?, entry_late = ?, exit_early = ?, exit_late = 0,
+        overtime_minutes = ?, night_minutes = ?, night_hours = ?, updated_at = ?
+      WHERE id = ?`,
+      args: [
+        employee.id,
+        employee.name,
+        body.date,
+        expectedEntry,
+        expectedExit,
+        actualEntry,
+        actualExit,
+        entryLate,
+        exitEarly,
+        overtimeMinutes,
+        nightMinutes,
+        nightHours,
+        now,
+        delayId
+      ]
+    });
+  } else {
+    statements.push({
+      sql: `INSERT INTO delays (
+        id, employee_id, employee_name, date, expected_entry, expected_exit,
+        actual_entry, actual_exit, entry_late, exit_early, exit_late, overtime_minutes,
+        night_minutes, night_hours, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+      args: [
+        delayId,
+        employee.id,
+        employee.name,
+        body.date,
+        expectedEntry,
+        expectedExit,
+        actualEntry,
+        actualExit,
+        entryLate,
+        exitEarly,
+        overtimeMinutes,
+        nightMinutes,
+        nightHours,
+        now,
+        now
+      ]
+    });
+  }
 
-    if (isUpdate) {
-      await tx.run(
-        `UPDATE delays SET
-          employee_id = ?, employee_name = ?, date = ?, expected_entry = ?, expected_exit = ?,
-          actual_entry = ?, actual_exit = ?, entry_late = ?, exit_early = ?, exit_late = 0,
-          overtime_minutes = ?, night_minutes = ?, night_hours = ?, updated_at = ?
-        WHERE id = ?`,
-        [
-          employee.id,
-          employee.name,
-          body.date,
-          expectedEntry,
-          expectedExit,
-          actualEntry,
-          actualExit,
-          entryLate,
-          exitEarly,
-          overtimeMinutes,
-          nightMinutes,
-          nightHours,
-          now,
-          delayId
-        ]
-      );
-    } else {
-      await tx.run(
-        `INSERT INTO delays (
-          id, employee_id, employee_name, date, expected_entry, expected_exit,
-          actual_entry, actual_exit, entry_late, exit_early, exit_late, overtime_minutes,
-          night_minutes, night_hours, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-        [
-          delayId,
-          employee.id,
-          employee.name,
-          body.date,
-          expectedEntry,
-          expectedExit,
-          actualEntry,
-          actualExit,
-          entryLate,
-          exitEarly,
-          overtimeMinutes,
-          nightMinutes,
-          nightHours,
-          now,
-          now
-        ]
-      );
-    }
+  if (overtimeMinutes > 0) {
+    const extraHours = Math.round((overtimeMinutes / 60) * 100) / 100;
+    statements.push({
+      sql: `INSERT INTO overtime (
+        id, source_delay_id, employee_id, employee_name, sector_id, date,
+        expected_time, actual_time, manual_hours, reason, notes, status,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente', ?, ?)`,
+      args: [
+        uid('o'),
+        delayId,
+        employee.id,
+        employee.name,
+        employee.sector_id || '',
+        body.date,
+        expectedExit,
+        actualExit,
+        extraHours,
+        'Hora extra gerada automaticamente pela saída registrada',
+        `Saída excedeu o horário cadastrado em ${overtimeMinutes} minuto(s).`,
+        now,
+        now
+      ]
+    });
+  }
 
-    if (overtimeMinutes > 0) {
-      const extraHours = Math.round((overtimeMinutes / 60) * 100) / 100;
-      await tx.run(
-        `INSERT INTO overtime (
-          id, source_delay_id, employee_id, employee_name, sector_id, date,
-          expected_time, actual_time, manual_hours, reason, notes, status,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente', ?, ?)`,
-        [
-          uid('o'),
-          delayId,
-          employee.id,
-          employee.name,
-          employee.sector_id || '',
-          body.date,
-          expectedExit,
-          actualExit,
-          extraHours,
-          'Hora extra gerada automaticamente pela saída registrada',
-          `Saída excedeu o horário cadastrado em ${overtimeMinutes} minuto(s).`,
-          now,
-          now
-        ]
-      );
-    }
-
-    return tx.get('SELECT * FROM delays WHERE id = ?', [delayId]);
-  });
+  await batchWrite(statements);
+  return queryGet('SELECT * FROM delays WHERE id = ?', [delayId]);
 }
 
 router.post(
@@ -434,10 +434,10 @@ router.delete(
     ]);
     if (!existing) return res.status(404).json({ error: 'Registro de atraso não encontrado.' });
 
-    await withTransaction(async (tx) => {
-      await tx.run('DELETE FROM delays WHERE id = ?', [req.params.id]);
-      await tx.run('DELETE FROM overtime WHERE source_delay_id = ?', [req.params.id]);
-    });
+    await batchWrite([
+      { sql: 'DELETE FROM delays WHERE id = ?', args: [req.params.id] },
+      { sql: 'DELETE FROM overtime WHERE source_delay_id = ?', args: [req.params.id] }
+    ]);
     await logAudit(
       req,
       'DELETE',
@@ -476,14 +476,15 @@ router.post(
     const now = new Date().toISOString();
     const cleanType = type === 'Dispensa médica' ? 'Atestado' : type || 'Férias';
 
-    await withTransaction(async (tx) => {
-      await tx.run(
-        `INSERT INTO leaves (id, type, employee_id, sector_id, start_date, end_date, return_date, notes, created_at, updated_at)
+    const statements = [
+      {
+        sql: `INSERT INTO leaves (id, type, employee_id, sector_id, start_date, end_date, return_date, notes, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, cleanType, employeeId, emp?.sector_id || '', start, end, returnDate || '', notes || '', now, now]
-      );
-      await syncLeaveToSchedules(tx, employeeId, emp?.sector_id || '', start, end, cleanType);
-    });
+        args: [id, cleanType, employeeId, emp?.sector_id || '', start, end, returnDate || '', notes || '', now, now]
+      },
+      ...buildLeaveScheduleStatements(employeeId, emp?.sector_id || '', start, end, cleanType)
+    ];
+    await batchWrite(statements);
 
     await logAudit(req, 'CREATE', 'leave', id, `${cleanType}: ${emp?.name || employeeId} (${start} a ${end})`);
     return res.status(201).json({ id });
@@ -518,14 +519,15 @@ router.put(
     const now = new Date().toISOString();
     const cleanType = type === 'Dispensa médica' ? 'Atestado' : type || 'Férias';
 
-    await withTransaction(async (tx) => {
-      await tx.run(
-        `UPDATE leaves SET type = ?, employee_id = ?, sector_id = ?, start_date = ?, end_date = ?, return_date = ?, notes = ?, updated_at = ?
+    const statements = [
+      {
+        sql: `UPDATE leaves SET type = ?, employee_id = ?, sector_id = ?, start_date = ?, end_date = ?, return_date = ?, notes = ?, updated_at = ?
          WHERE id = ?`,
-        [cleanType, employeeId, emp?.sector_id || '', start, end, returnDate || '', notes || '', now, req.params.id]
-      );
-      await syncLeaveToSchedules(tx, employeeId, emp?.sector_id || '', start, end, cleanType);
-    });
+        args: [cleanType, employeeId, emp?.sector_id || '', start, end, returnDate || '', notes || '', now, req.params.id]
+      },
+      ...buildLeaveScheduleStatements(employeeId, emp?.sector_id || '', start, end, cleanType)
+    ];
+    await batchWrite(statements);
 
     await logAudit(
       req,

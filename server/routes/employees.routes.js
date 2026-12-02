@@ -1,6 +1,6 @@
 import express from 'express';
 import { z } from 'zod';
-import { queryAll, queryGet, execute, withTransaction, uid } from '../db.js';
+import { queryAll, queryGet, execute, batchWrite, uid } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { ah, logAudit } from '../utils/audit.js';
 import { isValidCPF, normalizeCpfDigits } from '../utils/domain.js';
@@ -9,47 +9,56 @@ import { parseWithSchema } from '../utils/validation.js';
 
 const router = express.Router();
 
+const optStr = (def = '') =>
+  z.preprocess((v) => (v == null ? def : String(v)), z.string());
+
 const employeeSchema = z.object({
   name: z.string({ error: 'Informe o nome.' }).trim().min(1, 'Informe o nome.'),
-  role: z.string().optional().default(''),
-  sectorId: z.string().optional().default(''),
-  entry: z.string().optional().default(''),
-  exit: z.string().optional().default(''),
-  status: z.string().optional().default('ativo'),
-  notes: z.string().optional().default(''),
-  cpf: z.string().optional().default(''),
-  admission: z.string().optional().default(''),
-  periodicDate: z.string().optional().default(''),
-  birthDate: z.string().optional().default(''),
-  sex: z.string().optional().default(''),
-  maritalStatus: z.string().optional().default(''),
-  street: z.string().optional().default(''),
-  houseNumber: z.string().optional().default(''),
-  neighborhood: z.string().optional().default(''),
-  city: z.string().optional().default(''),
-  address: z.string().optional().default(''),
-  addressFull: z.string().optional().default(''),
-  cep: z.string().optional().default(''),
-  dependents: z.string().optional().default('Não'),
-  dependentsList: z.array(z.string()).optional().default([]),
-  hasChildren: z.string().optional().default('Não'),
+  role: optStr(),
+  sectorId: optStr(),
+  entry: optStr(),
+  exit: optStr(),
+  status: optStr('ativo'),
+  notes: optStr(),
+  cpf: optStr(),
+  admission: optStr(),
+  periodicDate: optStr(),
+  birthDate: optStr(),
+  sex: optStr(),
+  maritalStatus: optStr(),
+  street: optStr(),
+  houseNumber: optStr(),
+  neighborhood: optStr(),
+  city: optStr(),
+  address: optStr(),
+  addressFull: optStr(),
+  cep: optStr(),
+  dependents: optStr('Não'),
+  dependentsList: z
+    .preprocess((v) => (Array.isArray(v) ? v : []), z.array(optStr()))
+    .optional()
+    .default([]),
+  hasChildren: optStr('Não'),
   childrenList: z
-    .array(
-      z.object({
-        name: z.string().optional().default(''),
-        age: z.union([z.string(), z.number()]).optional().default('')
-      })
+    .preprocess(
+      (v) => (Array.isArray(v) ? v : []),
+      z.array(
+        z.object({
+          name: optStr(),
+          age: z.union([z.string(), z.number(), z.null()]).transform((val) => (val == null ? '' : val)).optional().default('')
+        })
+      )
     )
     .optional()
     .default([]),
-  cnhType: z.string().optional().default(''),
-  cnhExpiry: z.string().optional().default(''),
-  phone: z.string().optional().default(''),
-  email: z.string().optional().default(''),
-  emergencyContactName: z.string().optional().default(''),
-  emergencyContactPhone: z.string().optional().default(''),
-  emergencyContactAddress: z.string().optional().default(''),
-  sortOrder: z.number().optional()
+  cnhType: optStr(),
+  cnhExpiry: optStr(),
+  phone: optStr(),
+  email: optStr(),
+  emergencyContactName: optStr(),
+  emergencyContactPhone: optStr(),
+  emergencyContactAddress: optStr(),
+  sortOrder: z.number().nullable().optional()
 });
 
 const sosSchema = z.object({
@@ -182,15 +191,11 @@ router.put(
     }
 
     const now = new Date().toISOString();
-    await withTransaction(async (tx) => {
-      for (let i = 0; i < orderedIds.length; i++) {
-        await tx.run('UPDATE employees SET sort_order = ?, updated_at = ? WHERE id = ?', [
-          i + 1,
-          now,
-          orderedIds[i]
-        ]);
-      }
-    });
+    const statements = orderedIds.map((id, i) => ({
+      sql: 'UPDATE employees SET sort_order = ?, updated_at = ? WHERE id = ?',
+      args: [i + 1, now, id]
+    }));
+    await batchWrite(statements);
 
     await logAudit(req, 'UPDATE', 'employee', 'reorder', 'Ordem dos colaboradores na escala atualizada');
     return res.json({ ok: true });

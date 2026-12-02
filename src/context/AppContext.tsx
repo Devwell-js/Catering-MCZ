@@ -149,9 +149,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const motoristasSector = useMemo(
     () =>
-      state.sectors.find(
-        (s) => s.active && !s.deleted && s.name.trim().toLocaleLowerCase('pt-BR') === 'motoristas'
-      ),
+      state.sectors.find((s) => {
+        const n = s.name.trim().toLocaleLowerCase('pt-BR');
+        return s.active && !s.deleted && (n === 'motoristas' || n === 'motorista');
+      }),
     [state.sectors]
   );
 

@@ -177,7 +177,7 @@ export function ScalesPage() {
       const timer = setTimeout(() => {
         saveTimersRef.current.delete(key);
         void flushScheduleSave(key, isDelete);
-      }, 300);
+      }, 800);
       saveTimersRef.current.set(key, timer);
     },
     [flushScheduleSave, setSaveStatus]

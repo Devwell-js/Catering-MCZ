@@ -52,6 +52,11 @@ export async function execute(sql, args = []) {
   return client.execute({ sql, args });
 }
 
+export async function batchWrite(statements) {
+  if (!Array.isArray(statements) || statements.length === 0) return [];
+  return client.batch(statements, 'write');
+}
+
 export async function withTransaction(fn) {
   const tx = await client.transaction('write');
   const txDb = {
@@ -299,33 +304,29 @@ export async function initDatabase() {
     );
   `);
 
-  const empCols = (await queryAll('PRAGMA table_info(employees)')).map((c) => c.name);
-  if (!empCols.includes('phone')) {
-    await execute("ALTER TABLE employees ADD COLUMN phone TEXT DEFAULT '';");
-  }
-  if (!empCols.includes('email')) {
-    await execute("ALTER TABLE employees ADD COLUMN email TEXT DEFAULT '';");
-  }
-  if (!empCols.includes('emergency_contact_name')) {
-    await execute("ALTER TABLE employees ADD COLUMN emergency_contact_name TEXT DEFAULT '';");
-  }
-  if (!empCols.includes('emergency_contact_phone')) {
-    await execute("ALTER TABLE employees ADD COLUMN emergency_contact_phone TEXT DEFAULT '';");
-  }
-  if (!empCols.includes('emergency_contact_address')) {
-    await execute("ALTER TABLE employees ADD COLUMN emergency_contact_address TEXT DEFAULT '';");
-  }
-  if (!empCols.includes('sort_order')) {
-    await execute('ALTER TABLE employees ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;');
+  async function addColumnIfMissing(table, existingCols, col, definition) {
+    if (existingCols.includes(col)) return;
+    try {
+      await execute(`ALTER TABLE ${table} ADD COLUMN ${col} ${definition};`);
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (!msg.includes('duplicate column')) {
+        throw err;
+      }
+    }
   }
 
+  const empCols = (await queryAll('PRAGMA table_info(employees)')).map((c) => c.name);
+  await addColumnIfMissing('employees', empCols, 'phone', "TEXT DEFAULT ''");
+  await addColumnIfMissing('employees', empCols, 'email', "TEXT DEFAULT ''");
+  await addColumnIfMissing('employees', empCols, 'emergency_contact_name', "TEXT DEFAULT ''");
+  await addColumnIfMissing('employees', empCols, 'emergency_contact_phone', "TEXT DEFAULT ''");
+  await addColumnIfMissing('employees', empCols, 'emergency_contact_address', "TEXT DEFAULT ''");
+  await addColumnIfMissing('employees', empCols, 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+
   const delayCols = (await queryAll('PRAGMA table_info(delays)')).map((c) => c.name);
-  if (!delayCols.includes('night_minutes')) {
-    await execute('ALTER TABLE delays ADD COLUMN night_minutes INTEGER DEFAULT 0;');
-  }
-  if (!delayCols.includes('night_hours')) {
-    await execute('ALTER TABLE delays ADD COLUMN night_hours REAL DEFAULT 0;');
-  }
+  await addColumnIfMissing('delays', delayCols, 'night_minutes', 'INTEGER DEFAULT 0');
+  await addColumnIfMissing('delays', delayCols, 'night_hours', 'REAL DEFAULT 0');
 
   await client.executeMultiple(`
     CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);

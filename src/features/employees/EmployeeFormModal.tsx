@@ -317,7 +317,7 @@ export function EmployeeFormModal({
         </>
       }
     >
-      <form id="employee-form" onSubmit={handleSubmit} className="space-y-5">
+      <form id="employee-form" noValidate onSubmit={handleSubmit} className="space-y-5">
         <div className="flex overflow-x-auto border-b border-[var(--border-subtle)] gap-1 -mx-1 px-1">
           {tabs.map((t) => (
             <button
